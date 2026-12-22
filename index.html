@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Isso ou aquilo?</title>
+<meta name="claude:search" content="Quiz Qual eu prefiro, no estilo isso ou aquilo, com nove perguntas, como filme ou livro e cachorro ou gato. Cada resposta é marcada como certa ou errada e há uma pontuação no final. Visual preto e azul.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#f4f8ff;--suave:#8ea3c7;--azul:#2f7dff;--linha:#1d2b4a;--card:#080e1c;--ok:#2ee59d;--no:#ff5c7a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;background:radial-gradient(ellipse at 50% -10%,#10316e,transparent 60%) var(--bg);color:var(--ink);font-family:'Sora',system-ui,sans-serif;text-align:center}
+main{width:100%;max-width:30rem;background:var(--card);border:1px solid var(--linha);border-radius:1.75rem;padding:1.75rem 1.25rem}
+h1{font-size:1.6rem;letter-spacing:-.03em;margin:0 0 .25rem}
+p{color:var(--suave);margin:.25rem 0}
+.barra{height:6px;background:var(--linha);border-radius:9px;margin:1.25rem 0;overflow:hidden}
+.barra i{display:block;height:100%;background:linear-gradient(90deg,var(--azul),#6fd3ff)}
+.ops{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+button{font:600 1rem 'Sora',system-ui,sans-serif;color:var(--ink);background:#0d1730;border:1px solid var(--linha);border-radius:1.1rem;cursor:pointer;transition:border-color .15s,transform .15s}
+button:hover:enabled{border-color:var(--azul);transform:translateY(-2px)}
+button:focus-visible{outline:3px solid var(--azul);outline-offset:3px}
+button:disabled{cursor:default}
+.op{padding:1.75rem .5rem}
+.op span{display:block;font-size:3rem;margin-bottom:.5rem}
+.op.ok{border-color:var(--ok);background:#082a20}
+.op.no{border-color:var(--no);background:#2c0d17}
+.msg{min-height:1.5rem;margin-top:1rem;font-weight:600;color:var(--ink)}
+.acao{background:var(--azul);border:0;padding:.8rem 1.75rem;margin-top:1rem}
+.nota{font-size:3.5rem;font-weight:700;color:#6fd3ff;margin:.5rem}
+ul{list-style:none;padding:0;text-align:left}
+li{padding:.6rem .25rem;border-bottom:1px solid var(--linha)}
+input{font:inherit;width:100%;margin-top:1rem;padding:.8rem;border-radius:1rem;border:1px solid var(--linha);background:#000;color:var(--ink);text-align:center}
+h2{font-size:1.1rem;margin:1.5rem 0 .25rem}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+// [opção, opção, índice da certa]
+const P=[["🎬 Filme","📚 Livro",1],["😂 Comédia","👻 Terror",1],["🥇 Ouro","🥈 Prata",0],["🏖️ Praia","🏊 Piscina",0],["☀️ Sol","🌙 Lua",0],["🏠 Dentro de casa","🌳 Ar livre",1],["🍫 Doce","🥨 Salgado",0],["🐶 Cachorro","🐱 Gato",1],["📞 Ligação","💬 Mensagem",1]];
+const app=document.getElementById('app');let i=-1,r=[],nome='',db=null,uid=null,rank=null,status='Carregando ranking…',aviso='';
+const caixa=el('section');
+function pintaRank(){
+  caixa.replaceChildren(el('h2','🏆 Ranking'));
+  if(!rank){caixa.append(el('p',status));return}
+  if(!rank.length){caixa.append(el('p','Ninguém jogou ainda. Seja o primeiro!'));return}
+  const u=el('ul');
+  rank.slice(0,20).forEach((x,n)=>u.append(el('li',`${n+1}º ${x.nome} — ${x.pontos}/${P.length}`)));
+  caixa.append(u);
+}
+async function iniciar(){
+  const falha=()=>{rank=null;status='Ranking indisponível aqui.';pintaRank()};
+  try{
+    db=window.claude?await claude.use('db'):null;
+    const user=window.claude?await claude.use('user'):null;
+    if(!db)return falha();
+    uid=user?await user.id():null;
+    db.collection('ranking').onSnapshot(q=>{
+      rank=q.docs.map(d=>d.data()).map(x=>({nome:String(x.nome).slice(0,20),pontos:Number(x.pontos)||0})).sort((a,b)=>b.pontos-a.pontos);
+      pintaRank();
+    },falha);
+  }catch(e){falha()}
+}
+async function salvar(pontos){
+  aviso='';
+  try{
+    if(!db||!uid)throw 0;
+    const ref=db.doc('ranking/'+uid),ant=await ref.get();
+    if(!ant.exists||pontos>=ant.data().pontos)await ref.set({nome,pontos});
+  }catch(e){aviso='Não foi possível salvar no ranking.'}
+  const a=document.getElementById('aviso');if(a)a.textContent=aviso;
+}
+function el(t,x,c){const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e}
+function tela(){
+  app.replaceChildren();
+  if(i<0){
+    const campo=el('input');campo.maxLength=20;campo.placeholder='Seu nome';campo.value=nome;campo.setAttribute('aria-label','Seu nome');
+    const s=el('button','Começar','acao');
+    s.onclick=()=>{nome=campo.value.trim();if(!nome){campo.focus();return}i=0;tela()};
+    campo.onkeydown=e=>{if(e.key==='Enter')s.click()};
+    app.append(el('h1','Qual eu prefiro?'),el('p','Seu nome e pontuação aparecem no ranking para quem abrir o quiz.'),campo,s,caixa);
+  }else if(i<P.length){
+    const [a,b,certa]=P[i],barra=el('div','','barra'),f=el('i'),d=el('div','','ops'),msg=el('p','','msg');
+    f.style.width=(i/P.length*100)+'%';barra.append(f);msg.setAttribute('aria-live','polite');
+    const bs=[a,b].map((o,n)=>{
+      const [ico,...nome]=o.split(' '),bt=el('button','','op');
+      bt.append(el('span',ico),nome.join(' '));
+      bt.onclick=()=>{
+        bs.forEach(x=>x.disabled=true);
+        bs[certa].classList.add('ok');if(n!==certa)bt.classList.add('no');
+        r.push(n===certa);
+        msg.textContent=n===certa?'Acertou!':'Errou!';
+        const s=el('button',i<P.length-1?'Próxima':'Ver resultado','acao');
+        s.onclick=()=>{i++;if(i===P.length)salvar(r.filter(Boolean).length);tela()};app.append(s);s.focus();
+      };
+      d.append(bt);return bt;
+    });
+    app.append(el('h1','Qual eu prefiro?'),el('p',`Pergunta ${i+1} de ${P.length}`),barra,d,msg);
+  }else{
+    const u=el('ul');
+    P.forEach((q,n)=>u.append(el('li',(r[n]?'✅ ':'❌ ')+q[q[2]])));
+    const s=el('button','Jogar de novo','acao');s.onclick=()=>{i=-1;r=[];tela()};
+    app.append(el('h1','Resultado'),el('div',`${r.filter(Boolean).length}/${P.length}`,'nota'),el('p',aviso),s,caixa,el('p','Respostas certas:'),u);
+    app.querySelector('.nota').nextSibling.id='aviso';
+  }
+}
+pintaRank();tela();iniciar();
+</script>
+</body>
+</html>
